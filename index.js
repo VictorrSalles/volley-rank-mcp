@@ -11,6 +11,7 @@ const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
 if (serviceAccount) {
   admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
+    projectId: serviceAccount.project_id,
   });
 } else {
   admin.initializeApp();
