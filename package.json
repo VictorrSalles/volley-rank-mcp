@@ -1,0 +1,15 @@
+{
+  "name": "volley-rank-mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.2.0",
+    "zod": "^3.24.2"
+  }
+}
