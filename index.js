@@ -162,6 +162,21 @@ app.post('/api/daily-drills/:id/complete', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
+// Recebe o progresso/XP direto do App Flutter e grava no Firebase
+app.post('/api/player-stats', async (req, res) => {
+  try {
+    const data = req.body || {};
+    await db.collection('players').doc('default_player').set(
+      {
+        ...data,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 const port = process.env.PORT || 8080;
 app.listen(port, () => console.log(`Volley Rank MCP+API rodando na porta ${port}`));
