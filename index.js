@@ -4,8 +4,18 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 
-// No Google Cloud Run, o firebase-admin autentica automaticamente no seu projeto!
-admin.initializeApp();
+const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
+  ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+  : null;
+
+if (serviceAccount) {
+  admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount),
+  });
+} else {
+  admin.initializeApp();
+}
+
 const db = admin.firestore();
 
 const app = express();
@@ -17,7 +27,6 @@ function createMcpServer() {
     version: '1.0.0',
   });
 
-  // Ferramenta 1: Muse lê o Rank e XP do jogador no Firebase
   server.tool(
     'get_player_stats',
     'Consulta o Rank atual (E-SS), XP total e maestria por fundamento no Firebase.',
@@ -31,7 +40,6 @@ function createMcpServer() {
     }
   );
 
-  // Ferramenta 2: Muse cria um treino personalizado direto no App
   server.tool(
     'create_custom_drill',
     'Cria um novo treino personalizado de vôlei no Firebase para aparecer no app.',
@@ -64,7 +72,6 @@ function createMcpServer() {
     }
   );
 
-  // Ferramenta 3: Muse lista os treinos ativos
   server.tool(
     'list_daily_workouts',
     'Lista todos os treinos diários e criados pelo Muse no Firebase.',
@@ -81,7 +88,6 @@ function createMcpServer() {
   return server;
 }
 
-// Endpoint MCP (Streamable HTTP) para o Meta Muse
 app.post('/mcp', async (req, res) => {
   try {
     const server = createMcpServer();
@@ -97,7 +103,6 @@ app.post('/mcp', async (req, res) => {
   }
 });
 
-// Endpoint API REST para o App Flutter (WorkoutSyncService)
 app.get('/api/daily-drills', async (_req, res) => {
   try {
     const snap = await db.collection('daily_drills').orderBy('createdAt', 'desc').limit(15).get();
