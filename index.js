@@ -18,9 +18,25 @@ if (serviceAccount) {
 }
 
 const db = admin.firestore();
-
 const app = express();
 app.use(express.json());
+
+function getRankFromXp(xp = 0) {
+  const tiers = [
+    { tier: 'E', title: 'Novato da Quadra', minXp: 0 },
+    { tier: 'D', title: 'Aprendiz de Base', minXp: 500 },
+    { tier: 'C', title: 'Jogador Amador', minXp: 1500 },
+    { tier: 'B', title: 'Competitivo', minXp: 3500 },
+    { tier: 'A', title: 'Especialista', minXp: 7000 },
+    { tier: 'S', title: 'Elite Nacional', minXp: 13000 },
+    { tier: 'SS', title: 'Lenda Olímpica', minXp: 22000 },
+  ];
+  let current = tiers[0];
+  for (const t of tiers) {
+    if (xp >= t.minXp) current = t;
+  }
+  return current;
+}
 
 function createMcpServer() {
   const server = new McpServer({
@@ -30,13 +46,23 @@ function createMcpServer() {
 
   server.tool(
     'get_player_stats',
-    'Consulta o Rank atual (E-SS), XP total e maestria por fundamento no Firebase.',
+    'Consulta o Rank atual (E-SS), XP total, maestria por fundamento e último treino finalizado no app.',
     {},
     async () => {
       const doc = await db.collection('players').doc('default_player').get();
-      const data = doc.exists ? doc.data() : { totalXp: 0, sessionsCompleted: 0 };
+      const raw = doc.exists ? doc.data() : { totalXp: 0, sessionsCompleted: 0, skillXp: {} };
+      const rankInfo = getRankFromXp(raw.totalXp || 0);
+      const response = {
+        rank: `${rankInfo.tier} - ${rankInfo.title}`,
+        totalXp: raw.totalXp || 0,
+        sessionsCompleted: raw.sessionsCompleted || 0,
+        streakDays: raw.streakDays || 1,
+        skillXp: raw.skillXp || {},
+        lastDrillTitle: raw.lastDrillTitle || null,
+        lastDrillAccuracy: raw.lastDrillAccuracy || null,
+      };
       return {
-        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+        content: [{ type: 'text', text: JSON.stringify(response, null, 2) }],
       };
     }
   );
@@ -63,7 +89,8 @@ function createMcpServer() {
         xpReward,
         difficulty: 'intermediario',
         sourceTag: 'Meta Muse AI',
-        isCustom: true,
+        isCustom: false,
+        completed: false,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       };
       await db.collection('daily_drills').doc(drill.id).set(drill);
@@ -75,11 +102,13 @@ function createMcpServer() {
 
   server.tool(
     'list_daily_workouts',
-    'Lista todos os treinos diários e criados pelo Muse no Firebase.',
+    'Lista os treinos ativos criados pelo Muse que ainda não foram finalizados no app.',
     {},
     async () => {
-      const snap = await db.collection('daily_drills').orderBy('createdAt', 'desc').limit(10).get();
-      const drills = snap.docs.map((d) => d.data());
+      const snap = await db.collection('daily_drills').orderBy('createdAt', 'desc').limit(25).get();
+      const drills = snap.docs
+        .map((d) => d.data())
+        .filter((d) => d.completed !== true);
       return {
         content: [{ type: 'text', text: JSON.stringify(drills, null, 2) }],
       };
@@ -104,11 +133,31 @@ app.post('/mcp', async (req, res) => {
   }
 });
 
+// Lista apenas treinos pendentes do Muse para o App
 app.get('/api/daily-drills', async (_req, res) => {
   try {
-    const snap = await db.collection('daily_drills').orderBy('createdAt', 'desc').limit(15).get();
-    const drills = snap.docs.map((d) => d.data());
+    const snap = await db.collection('daily_drills').orderBy('createdAt', 'desc').limit(25).get();
+    const drills = snap.docs
+      .map((d) => d.data())
+      .filter((d) => d.completed !== true);
     res.json(drills);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Marca treino do Muse como concluído quando o jogador finaliza no App
+app.post('/api/daily-drills/:id/complete', async (req, res) => {
+  try {
+    const { id } = req.params;
+    await db.collection('daily_drills').doc(id).set(
+      {
+        completed: true,
+        completedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
